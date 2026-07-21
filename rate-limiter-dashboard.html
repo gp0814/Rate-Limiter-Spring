@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bucket — Rate Limiter Console</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg: #0a0d12;
+    --panel: #10141b;
+    --panel-2: #151a23;
+    --line: #1f2632;
+    --text: #dbe2ea;
+    --muted: #62707f;
+    --amber: #f2b85c;
+    --amber-dim: #6b5230;
+    --green: #4ade80;
+    --red: #f87171;
+    --cyan: #5eead4;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    min-height:100vh;
+  }
+  .wrap{
+    max-width:1180px;
+    margin:0 auto;
+    padding:36px 24px 80px;
+  }
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom:28px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:20px;
+  }
+  .brand{display:flex; align-items:baseline; gap:12px;}
+  .brand-mark{
+    font-family:'JetBrains Mono',monospace;
+    font-weight:700;
+    font-size:22px;
+    color:var(--amber);
+    letter-spacing:-0.02em;
+  }
+  .brand-sub{
+    font-size:13px;
+    color:var(--muted);
+    font-family:'JetBrains Mono',monospace;
+  }
+  .conn-pill{
+    display:flex; align-items:center; gap:8px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;
+    color:var(--muted);
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+  .dot.ok{background:var(--green); box-shadow:0 0 8px var(--green);}
+  .dot.bad{background:var(--red); box-shadow:0 0 8px var(--red);}
+
+  .grid{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    gap:20px;
+  }
+  @media (max-width:860px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px;
+  }
+  .panel h2{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.09em;
+    color:var(--muted);
+    margin:0 0 16px;
+    font-weight:600;
+  }
+
+  label{
+    display:block;
+    font-size:12px;
+    color:var(--muted);
+    margin-bottom:6px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  input[type=text], input[type=number]{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:6px;
+    padding:9px 10px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px;
+    margin-bottom:14px;
+  }
+  input:focus{outline:none; border-color:var(--amber);}
+
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+
+  button{
+    font-family:'Inter',sans-serif;
+    font-weight:600;
+    font-size:13px;
+    border-radius:6px;
+    border:1px solid transparent;
+    padding:10px 14px;
+    cursor:pointer;
+    transition:transform .08s ease, opacity .15s ease;
+  }
+  button:active{transform:scale(0.97);}
+  button:disabled{opacity:0.4; cursor:not-allowed;}
+  .btn-primary{background:var(--amber); color:#1a1206; width:100%; margin-bottom:10px;}
+  .btn-primary:hover:not(:disabled){opacity:0.9;}
+  .btn-secondary{background:transparent; border-color:var(--line); color:var(--text); width:100%; margin-bottom:10px;}
+  .btn-secondary:hover:not(:disabled){border-color:var(--amber); color:var(--amber);}
+  .btn-ghost{background:transparent; color:var(--muted); width:100%; font-size:12px; border:1px dashed var(--line);}
+  .btn-ghost:hover{color:var(--red); border-color:var(--red);}
+
+  .bucket-visual{
+    display:flex; flex-direction:column; align-items:center;
+    padding:8px 0 22px;
+  }
+  .bucket-svg{width:150px; height:130px;}
+  .bucket-stat{
+    font-family:'JetBrains Mono',monospace;
+    font-size:28px;
+    font-weight:700;
+    color:var(--amber);
+    margin-top:6px;
+  }
+  .bucket-label{
+    font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em;
+  }
+
+  .stat-strip{
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:12px;
+    margin-bottom:20px;
+  }
+  .stat-box{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:14px 16px;
+  }
+  .stat-num{font-family:'JetBrains Mono',monospace; font-size:24px; font-weight:700;}
+  .stat-num.green{color:var(--green);}
+  .stat-num.red{color:var(--red);}
+  .stat-num.cyan{color:var(--cyan);}
+  .stat-name{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-top:4px;}
+
+  .log-panel{
+    display:flex; flex-direction:column;
+    height:520px;
+  }
+  .log-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;}
+  .log-head h2{margin:0;}
+  .log-scroll{
+    flex:1;
+    overflow-y:auto;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:8px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;
+  }
+  .log-entry{
+    display:grid;
+    grid-template-columns:56px 46px 1fr 70px;
+    gap:10px;
+    padding:6px 8px;
+    border-radius:4px;
+    align-items:center;
+  }
+  .log-entry:nth-child(odd){background:rgba(255,255,255,0.015);}
+  .log-entry .t{color:var(--muted); font-size:11px;}
+  .log-entry .code{font-weight:700; text-align:center;}
+  .log-entry .code.c200{color:var(--green);}
+  .log-entry .code.c429{color:var(--red);}
+  .log-entry .code.cerr{color:var(--muted);}
+  .log-entry .msg{color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .log-entry .ms{color:var(--muted); text-align:right; font-size:11px;}
+  .log-empty{color:var(--muted); padding:20px; text-align:center; font-size:12.5px;}
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--panel); border:1px solid var(--red); color:var(--red);
+    padding:10px 18px; border-radius:8px; font-family:'JetBrains Mono',monospace;
+    font-size:12.5px; display:none; max-width:600px;
+  }
+
+  .verdict-line{
+    display:flex; align-items:center; gap:10px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px;
+    padding:10px 14px;
+    border-radius:7px;
+    margin-bottom:16px;
+  }
+  .verdict-line.pass{background:rgba(74,222,128,0.08); border:1px solid rgba(74,222,128,0.3); color:var(--green);}
+  .verdict-line.fail{background:rgba(248,113,113,0.08); border:1px solid rgba(248,113,113,0.35); color:var(--red);}
+  .verdict-icon{font-size:15px;}
+  .verdict-sub{color:var(--muted); font-size:11.5px; margin-top:6px; font-family:'Inter',sans-serif; line-height:1.5;}
+
+  .timeline{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:14px 16px 10px;
+    position:relative;
+  }
+  .timeline-row{
+    position:relative;
+    height:18px;
+    margin-bottom:4px;
+  }
+  .timeline-bar{
+    position:absolute;
+    top:2px;
+    height:14px;
+    border-radius:3px;
+    min-width:3px;
+  }
+  .timeline-bar.ok{background:var(--green);}
+  .timeline-bar.blocked{background:var(--red);}
+  .timeline-bar.other{background:var(--muted);}
+  .timeline-axis{
+    font-family:'JetBrains Mono',monospace;
+    font-size:10px;
+    color:var(--muted);
+    display:flex;
+    justify-content:space-between;
+    margin-top:8px;
+    border-top:1px solid var(--line);
+    padding-top:6px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="brand-mark">⛁ bucket</span>
+      <span class="brand-sub">rate limiter console</span>
+    </div>
+    <div class="conn-pill">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">not checked</span>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- LEFT: Controls -->
+    <div>
+      <div class="panel" style="margin-bottom:20px;">
+        <h2>Target</h2>
+        <label for="baseUrl">Gateway base URL</label>
+        <input type="text" id="baseUrl" value="http://localhost:8080">
+        <label for="path">Request path</label>
+        <input type="text" id="path" value="/api/test">
+        <label for="statusPath">Status endpoint (optional)</label>
+        <input type="text" id="statusPath" value="/gateway/rate-limit/status">
+        <button class="btn-secondary" id="pingBtn">Check connection</button>
+      </div>
+
+      <div class="panel" style="margin-bottom:20px;">
+        <h2>Fire requests</h2>
+        <button class="btn-primary" id="singleBtn">Send 1 request</button>
+        <div class="row2">
+          <div>
+            <label for="burstCount">Burst count</label>
+            <input type="number" id="burstCount" value="12" min="1" max="500">
+          </div>
+          <div>
+            <label for="burstDelay">Delay (ms)</label>
+            <input type="number" id="burstDelay" value="0" min="0" max="5000">
+          </div>
+        </div>
+        <label for="burstMode">Mode</label>
+        <select id="burstMode" style="width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text); border-radius:6px; padding:9px 10px; font-family:'JetBrains Mono',monospace; font-size:13px; margin-bottom:14px;">
+          <option value="sequential">Sequential — one at a time</option>
+          <option value="parallel" selected>Parallel — all at once</option>
+        </select>
+        <button class="btn-secondary" id="burstBtn">Fire burst</button>
+        <button class="btn-ghost" id="stopBtn" disabled>Stop</button>
+      </div>
+
+      <div class="panel" style="margin-bottom:20px;">
+        <h2>Refill rate verifier</h2>
+        <label for="expectedRate">Configured refill rate (tokens/sec)</label>
+        <input type="number" id="expectedRate" value="5" min="0.1" step="0.1">
+        <label for="measureSecs">Measure duration (sec)</label>
+        <input type="number" id="measureSecs" value="8" min="2" max="60">
+        <button class="btn-secondary" id="refillBtn">Drain &amp; measure</button>
+        <div style="font-size:11px; color:var(--muted); line-height:1.5; margin-top:2px;">
+          Empties the bucket, then samples <code style="color:var(--cyan);">availableTokens</code> to plot the real recovery curve against your <code style="color:var(--cyan);">application.properties</code> value.
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Session</h2>
+        <button class="btn-ghost" id="clearBtn">Clear log &amp; counters</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Bucket + Log -->
+    <div>
+      <div class="panel" style="margin-bottom:20px;">
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-num green" id="statOk">0</div>
+            <div class="stat-name">Allowed 200</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num red" id="statBlocked">0</div>
+            <div class="stat-name">Blocked 429</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num cyan" id="statOther">0</div>
+            <div class="stat-name">Other / Error</div>
+          </div>
+        </div>
+
+        <div class="bucket-visual">
+          <svg class="bucket-svg" viewBox="0 0 150 130" id="bucketSvg">
+            <path d="M25 20 L35 115 Q75 128 115 115 L125 20" fill="none" stroke="#2a3341" stroke-width="3" stroke-linejoin="round"/>
+            <clipPath id="bucketClip">
+              <path d="M27 22 L36.5 113 Q75 124 113.5 113 L123 22 Z"/>
+            </clipPath>
+            <rect id="fillRect" x="20" y="120" width="110" height="0" fill="var(--amber)" clip-path="url(#bucketClip)" style="transition: y 0.35s ease, height 0.35s ease;"/>
+          </svg>
+          <div class="bucket-stat" id="tokenReadout">—</div>
+          <div class="bucket-label">available tokens</div>
+        </div>
+      </div>
+
+      <div class="panel" id="verdictPanel" style="display:none; margin-bottom:20px; border-color:var(--line);">
+        <h2>Last burst verdict</h2>
+        <div id="verdictBody"></div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+
+      <div class="panel" id="refillPanel" style="display:none; margin-bottom:20px; border-color:var(--line);">
+        <h2>Refill rate measurement</h2>
+        <div id="refillStatus" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); margin-bottom:10px;"></div>
+        <div id="refillBody"></div>
+      </div>
+
+      <div class="panel log-panel">
+        <div class="log-head">
+          <h2 style="margin:0;">Request log</h2>
+          <span style="font-size:11px; color:var(--muted); font-family:'JetBrains Mono',monospace;" id="logCount">0 entries</span>
+        </div>
+        <div class="log-scroll" id="logScroll">
+          <div class="log-empty">No requests sent yet. Fire one to see it here.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let okCount = 0, blockedCount = 0, otherCount = 0, entryCount = 0;
+let stopFlag = false;
+let capacityGuess = 10; // updated if a status endpoint responds, else inferred
+let burstActive = false;
+let burstRecords = []; // {start, end, status} relative timestamps for the current burst
+let burstT0 = 0;
+let burstOkBefore = 0;
+
+const $ = id => document.getElementById(id);
+const logScroll = $('logScroll');
+const toast = $('toast');
+
+function showToast(msg){
+  toast.textContent = msg;
+  toast.style.display = 'block';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(()=> toast.style.display='none', 4500);
+}
+
+function fullUrl(){
+  const base = $('baseUrl').value.replace(/\/$/, '');
+  const path = $('path').value.startsWith('/') ? $('path').value : '/' + $('path').value;
+  return base + path;
+}
+
+function addLogEntry(status, msg, ms){
+  entryCount++;
+  if (entryCount === 1) logScroll.innerHTML = '';
+  const codeClass = status === 200 ? 'c200' : status === 429 ? 'c429' : 'cerr';
+  const time = new Date().toLocaleTimeString('en-US', {hour12:false});
+  const row = document.createElement('div');
+  row.className = 'log-entry';
+  row.innerHTML = `
+    <span class="t">${time}</span>
+    <span class="code ${codeClass}">${status || 'ERR'}</span>
+    <span class="msg">${msg}</span>
+    <span class="ms">${ms}ms</span>
+  `;
+  logScroll.appendChild(row);
+  logScroll.scrollTop = logScroll.scrollHeight;
+  $('logCount').textContent = `${entryCount} entries`;
+}
+
+function updateStats(){
+  $('statOk').textContent = okCount;
+  $('statBlocked').textContent = blockedCount;
+  $('statOther').textContent = otherCount;
+}
+
+function updateBucket(tokens, capacity){
+  if (capacity) capacityGuess = capacity;
+  if (tokens === null || tokens === undefined){
+    $('tokenReadout').textContent = '—';
+    return;
+  }
+  $('tokenReadout').textContent = tokens;
+  const pct = Math.max(0, Math.min(1, tokens / capacityGuess));
+  const maxH = 98; // full fill height inside bucket
+  const h = pct * maxH;
+  const rect = $('fillRect');
+  rect.setAttribute('y', 120 - h);
+  rect.setAttribute('height', h);
+  rect.setAttribute('fill', pct <= 0.2 ? 'var(--red)' : pct <= 0.5 ? 'var(--amber)' : 'var(--green)');
+}
+
+async function fetchStatus(){
+  const statusPath = $('statusPath').value.trim();
+  if (!statusPath) return;
+  const base = $('baseUrl').value.replace(/\/$/, '');
+  const url = base + (statusPath.startsWith('/') ? statusPath : '/' + statusPath);
+  try{
+    const res = await fetch(url, {method:'GET'});
+    if (!res.ok) return;
+    const data = await res.json();
+    const tokens = data.availableTokens ?? data.tokens ?? null;
+    const capacity = data.capacity ?? null;
+    updateBucket(tokens, capacity);
+  }catch(e){
+    // status endpoint optional — silently ignore
+  }
+}
+
+// Same as fetchStatus but returns the raw tokens value instead of mutating the bucket UI's transition state,
+// used for tight polling loops where we want the number without extra side effects piling up.
+async function fetchTokensRaw(){
+  const statusPath = $('statusPath').value.trim();
+  if (!statusPath) return null;
+  const base = $('baseUrl').value.replace(/\/$/, '');
+  const url = base + (statusPath.startsWith('/') ? statusPath : '/' + statusPath);
+  try{
+    const res = await fetch(url, {method:'GET'});
+    if (!res.ok) return null;
+    const data = await res.json();
+    return {
+      tokens: data.availableTokens ?? data.tokens ?? null,
+      capacity: data.capacity ?? capacityGuess
+    };
+  }catch(e){
+    return null;
+  }
+}
+
+async function sendOne(){
+  const url = fullUrl();
+  const start = performance.now();
+  const relStart = start - burstT0;
+  try{
+    const res = await fetch(url, {method:'GET'});
+    const ms = Math.round(performance.now() - start);
+    const relEnd = performance.now() - burstT0;
+    if (res.status === 200){ okCount++; addLogEntry(200, 'Allowed', ms); }
+    else if (res.status === 429){ blockedCount++; addLogEntry(429, 'Rate limited', ms); }
+    else { otherCount++; addLogEntry(res.status, 'Unexpected status', ms); }
+    if (burstActive) burstRecords.push({start: relStart, end: relEnd, status: res.status});
+    updateStats();
+    await fetchStatus();
+    return res.status;
+  }catch(e){
+    const ms = Math.round(performance.now() - start);
+    const relEnd = performance.now() - burstT0;
+    otherCount++;
+    addLogEntry(null, 'Network error — is the gateway running & CORS enabled?', ms);
+    if (burstActive) burstRecords.push({start: relStart, end: relEnd, status: 0});
+    updateStats();
+    showToast('Request failed: ' + e.message + ' — check the gateway is running and CORS allows this origin.');
+    return null;
+  }
+}
+
+async function checkConnection(){
+  $('connText').textContent = 'checking…';
+  $('connDot').className = 'dot';
+  const url = fullUrl();
+  try{
+    const start = performance.now();
+    const res = await fetch(url, {method:'GET'});
+    const ms = Math.round(performance.now() - start);
+    $('connDot').className = 'dot ok';
+    $('connText').textContent = `reachable (${res.status}, ${ms}ms)`;
+  }catch(e){
+    $('connDot').className = 'dot bad';
+    $('connText').textContent = 'unreachable — check CORS/server';
+    showToast('Could not reach the gateway. If it is running, this is almost certainly a CORS block — see notes below the dashboard.');
+  }
+}
+
+$('pingBtn').addEventListener('click', checkConnection);
+$('singleBtn').addEventListener('click', sendOne);
+
+$('burstBtn').addEventListener('click', async () => {
+  const count = Math.max(1, parseInt($('burstCount').value) || 1);
+  const delay = Math.max(0, parseInt($('burstDelay').value) || 0);
+  const mode = $('burstMode').value;
+  stopFlag = false;
+  $('burstBtn').disabled = true;
+  $('stopBtn').disabled = false;
+
+  burstActive = true;
+  burstRecords = [];
+  burstT0 = performance.now();
+  burstOkBefore = okCount;
+  $('verdictPanel').style.display = 'none';
+
+  if (mode === 'parallel'){
+    // Fires all requests near-simultaneously — mirrors a real concurrent traffic spike.
+    // "Delay" here staggers the *launch* of each request by N ms rather than waiting for responses.
+    const launches = [];
+    for (let i = 0; i < count; i++){
+      if (stopFlag) break;
+      launches.push(sendOne());
+      if (delay > 0 && i < count - 1) await new Promise(r => setTimeout(r, delay));
+    }
+    await Promise.allSettled(launches);
+  } else {
+    // Sequential — waits for each response before sending the next.
+    for (let i = 0; i < count; i++){
+      if (stopFlag) break;
+      await sendOne();
+      if (delay > 0 && i < count - 1) await new Promise(r => setTimeout(r, delay));
+    }
+  }
+
+  burstActive = false;
+  renderVerdict(mode);
+
+  $('burstBtn').disabled = false;
+  $('stopBtn').disabled = true;
+});
+
+function renderVerdict(mode){
+  if (burstRecords.length === 0) return;
+  const allowedInBurst = okCount - burstOkBefore;
+  const overshoot = allowedInBurst - capacityGuess;
+  const panel = $('verdictPanel');
+  const body = $('verdictBody');
+  panel.style.display = 'block';
+
+  if (mode === 'parallel' && overshoot > 0){
+    body.innerHTML = `
+      <div class="verdict-line fail">
+        <span class="verdict-icon">⚠</span>
+        <span>Race condition detected — ${allowedInBurst} requests allowed against capacity ${capacityGuess} (${overshoot} too many)</span>
+      </div>
+      <div class="verdict-sub">Two or more concurrent requests likely read the token count before either had decremented it. Fix: wrap the read-check-decrement in Redis as a single atomic operation (a Lua script via EVAL, or WATCH/MULTI/EXEC).</div>
+    `;
+  } else {
+    body.innerHTML = `
+      <div class="verdict-line pass">
+        <span class="verdict-icon">✓</span>
+        <span>${allowedInBurst} allowed, holding within capacity ${capacityGuess} — no overshoot detected</span>
+      </div>
+      <div class="verdict-sub">${mode === 'parallel' ? 'Token accounting stayed consistent under concurrent load.' : 'Sequential mode can\'t surface race conditions — switch to Parallel to stress-test atomicity.'}</div>
+    `;
+  }
+
+  renderTimeline();
+}
+
+function renderTimeline(){
+  const timeline = $('timeline');
+  const maxEnd = Math.max(...burstRecords.map(r => r.end), 1);
+  const rows = burstRecords.map((r, i) => {
+    const leftPct = (r.start / maxEnd) * 100;
+    const widthPct = Math.max((r.end - r.start) / maxEnd * 100, 0.6);
+    const cls = r.status === 200 ? 'ok' : r.status === 429 ? 'blocked' : 'other';
+    return `<div class="timeline-row"><div class="timeline-bar ${cls}" style="left:${leftPct}%; width:${widthPct}%;" title="Request ${i+1}: ${r.status || 'ERR'}"></div></div>`;
+  }).join('');
+  timeline.innerHTML = rows + `
+    <div class="timeline-axis">
+      <span>0ms</span>
+      <span>${Math.round(maxEnd/2)}ms</span>
+      <span>${Math.round(maxEnd)}ms</span>
+    </div>
+  `;
+}
+
+$('stopBtn').addEventListener('click', () => { stopFlag = true; });
+
+$('refillBtn').addEventListener('click', async () => {
+  const expectedRate = parseFloat($('expectedRate').value) || 5;
+  const durationSec = Math.max(2, parseInt($('measureSecs').value) || 8);
+  const refillBtn = $('refillBtn');
+  const statusEl = $('refillStatus');
+  const panel = $('refillPanel');
+
+  refillBtn.disabled = true;
+  panel.style.display = 'block';
+  $('refillBody').innerHTML = '';
+  statusEl.textContent = 'Draining bucket…';
+
+  // Step 1: drain — fire enough parallel requests to guarantee the bucket hits 0.
+  const drainCount = Math.ceil((capacityGuess || 10) * 1.5) + 3;
+  const drains = [];
+  for (let i = 0; i < drainCount; i++) drains.push(sendOne());
+  await Promise.allSettled(drains);
+
+  const startCheck = await fetchTokensRaw();
+  const capacity = startCheck ? startCheck.capacity : capacityGuess;
+
+  // Step 2: sample tokens every 400ms for the configured duration.
+  statusEl.textContent = `Measuring recovery for ${durationSec}s…`;
+  const points = [];
+  const t0 = performance.now();
+  const intervalMs = 400;
+  const totalSamples = Math.ceil((durationSec * 1000) / intervalMs);
+
+  for (let i = 0; i <= totalSamples; i++){
+    const elapsed = (performance.now() - t0) / 1000;
+    const snap = await fetchTokensRaw();
+    if (snap && snap.tokens !== null){
+      points.push({t: elapsed, tokens: snap.tokens});
+      updateBucket(snap.tokens, snap.capacity);
+    }
+    if (i < totalSamples) await new Promise(r => setTimeout(r, intervalMs));
+  }
+
+  statusEl.textContent = `Done — ${points.length} samples over ${durationSec}s`;
+  refillBtn.disabled = false;
+  renderRefillChart(points, capacity, expectedRate);
+});
+
+function renderRefillChart(points, capacity, expectedRate){
+  const body = $('refillBody');
+  if (points.length < 2){
+    body.innerHTML = `<div class="verdict-line fail"><span class="verdict-icon">⚠</span><span>Not enough samples — check the status endpoint is responding.</span></div>`;
+    return;
+  }
+
+  // Linear regression using only pre-plateau points (tokens still climbing, not capped at capacity)
+  const climbing = points.filter(p => p.tokens < capacity * 0.98);
+  const sample = climbing.length >= 2 ? climbing : points;
+  const n = sample.length;
+  const sumT = sample.reduce((s,p)=>s+p.t,0);
+  const sumTok = sample.reduce((s,p)=>s+p.tokens,0);
+  const sumTT = sample.reduce((s,p)=>s+p.t*p.t,0);
+  const sumTTok = sample.reduce((s,p)=>s+p.t*p.tokens,0);
+  const denom = (n*sumTT - sumT*sumT);
+  const measuredRate = denom !== 0 ? (n*sumTTok - sumT*sumTok) / denom : 0;
+
+  const pct = expectedRate !== 0 ? Math.abs(measuredRate - expectedRate) / expectedRate : 1;
+  const withinTolerance = pct <= 0.25; // 25% tolerance — network jitter, polling granularity
+
+  // Build SVG line chart
+  const W = 520, H = 160, padL = 34, padB = 22, padT = 10, padR = 10;
+  const maxT = Math.max(...points.map(p=>p.t), 1);
+  const maxTok = Math.max(capacity, ...points.map(p=>p.tokens), 1);
+  const x = t => padL + (t / maxT) * (W - padL - padR);
+  const y = tok => (H - padB) - (tok / maxTok) * (H - padB - padT);
+
+  const pathD = points.map((p,i)=> `${i===0?'M':'L'} ${x(p.t).toFixed(1)} ${y(p.tokens).toFixed(1)}`).join(' ');
+  const capY = y(capacity).toFixed(1);
+
+  const dots = points.map(p => `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.tokens).toFixed(1)}" r="2.5" fill="var(--cyan)"/>`).join('');
+
+  const svg = `
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; background:var(--panel-2); border:1px solid var(--line); border-radius:8px;">
+      <line x1="${padL}" y1="${capY}" x2="${W-padR}" y2="${capY}" stroke="var(--amber-dim)" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="${W-padR}" y="${capY-4}" text-anchor="end" font-size="9" fill="var(--muted)" font-family="JetBrains Mono, monospace">capacity ${capacity}</text>
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="var(--line)"/>
+      <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="var(--line)"/>
+      <path d="${pathD}" fill="none" stroke="var(--green)" stroke-width="2"/>
+      ${dots}
+      <text x="${padL}" y="${H-6}" font-size="9" fill="var(--muted)" font-family="JetBrains Mono, monospace">0s</text>
+      <text x="${W-padR}" y="${H-6}" text-anchor="end" font-size="9" fill="var(--muted)" font-family="JetBrains Mono, monospace">${maxT.toFixed(1)}s</text>
+    </svg>
+  `;
+
+  const verdictHtml = withinTolerance
+    ? `<div class="verdict-line pass"><span class="verdict-icon">✓</span><span>Measured ~${measuredRate.toFixed(2)} tokens/sec — matches configured ${expectedRate}/sec (within tolerance)</span></div>`
+    : `<div class="verdict-line fail"><span class="verdict-icon">⚠</span><span>Measured ~${measuredRate.toFixed(2)} tokens/sec vs configured ${expectedRate}/sec — off by ${(pct*100).toFixed(0)}%</span></div>`;
+
+  const subHtml = withinTolerance
+    ? `<div class="verdict-sub">The bucket refills at the rate your application.properties declares. Green line traces actual token recovery after the drain; dashed line marks capacity.</div>`
+    : `<div class="verdict-sub">Either the configured rate isn't being applied correctly in RedisTokenBucketService, or the refill logic runs on a different clock/interval than expected. Check how refill-rate is used in the token calculation.</div>`;
+
+  body.innerHTML = svg + verdictHtml + subHtml;
+}
+
+$('clearBtn').addEventListener('click', () => {
+  okCount = 0; blockedCount = 0; otherCount = 0; entryCount = 0;
+  burstRecords = [];
+  updateStats();
+  logScroll.innerHTML = '<div class="log-empty">No requests sent yet. Fire one to see it here.</div>';
+  $('logCount').textContent = '0 entries';
+  updateBucket(null);
+  $('verdictPanel').style.display = 'none';
+  $('refillPanel').style.display = 'none';
+});
+
+// initial silent check
+checkConnection();
+fetchStatus();
+</script>
+</body>
+</html>
